@@ -1,19 +1,27 @@
 import { Router } from "express";
-import { User } from "../models/User.js";
+import passport from "passport";
+import { authorize } from "../middlewares/authorization.middleware.js";
+
+import { getUsers, createUser, getUserByEmail, deleteUser } from "../services/user.service.js";
 import { createHash } from "../utils/hash.js";
 
 const router = Router();
 
 router.post("/", async (req, res) => {
+
     try {
+
         const { first_name, last_name, email, age, password } = req.body;
 
-        const exists = await User.findOne({ email });
+        const exists = await getUserByEmail(email);
+
         if (exists) {
-            return res.status(400).json({ error: "User already exists" });
+            return res.status(400).json({
+                error: "User already exists"
+            });
         }
 
-        const newUser = await User.create({
+        const newUser = await createUser({
             first_name,
             last_name,
             email,
@@ -22,62 +30,66 @@ router.post("/", async (req, res) => {
         });
 
         res.status(201).json(newUser);
+
     } catch (error) {
-        res.status(500).json({ error: "Server error" });
+
+        res.status(500).json({
+            error: "Server error"
+        });
+
     }
+
 });
 
-router.get("/", async (req, res) => {
-    try {
-        const users = await User.find();
-        res.json(users);
-    } catch (error) {
-        res.status(500).json({ error: "Server error" });
-    }
-});
 
-router.get("/:uid", async (req, res) => {
-    try {
-        const user = await User.findById(req.params.uid);
-        if (!user) {
-            return res.status(404).json({ error: "User not found" });
-        }
-        res.json(user);
-    } catch (error) {
-        res.status(500).json({ error: "Server error" });
-    }
-});
+router.get(
+    "/",
+    passport.authenticate("jwt", { session: false }),
+    authorize("admin"),
+    async (req, res) => {
 
-router.put("/:uid", async (req, res) => {
-    try {
-        const updatedUser = await User.findByIdAndUpdate(
-            req.params.uid,
-            req.body,
-            { new: true }
-        );
+        try {
 
-        if (!updatedUser) {
-            return res.status(404).json({ error: "User not found" });
+            const users = await getUsers();
+
+            res.json(users);
+
+        } catch (error) {
+
+            res.status(500).json({
+                error: "Server error"
+            });
+
         }
 
-        res.json(updatedUser);
-    } catch (error) {
-        res.status(500).json({ error: "Server error" });
     }
-});
+);
 
-router.delete("/:uid", async (req, res) => {
-    try {
-        const deletedUser = await User.findByIdAndDelete(req.params.uid);
+router.delete(
+    "/:uid",
+    passport.authenticate("jwt", { session: false }),
+    authorize("admin"),
+    async (req, res) => {
 
-        if (!deletedUser) {
-            return res.status(404).json({ error: "User not found" });
+        try {
+
+            const { uid } = req.params;
+
+            await deleteUser(uid);
+
+            res.json({
+                message: "User deleted"
+            });
+
+        } catch (error) {
+
+            res.status(500).json({
+                error: "Server error"
+            });
+
         }
 
-        res.json({ message: "User deleted" });
-    } catch (error) {
-        res.status(500).json({ error: "Server error" });
     }
-});
+);
 
 export default router;
